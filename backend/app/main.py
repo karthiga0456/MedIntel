@@ -27,6 +27,8 @@ from app.modules.emergency.router import router as emergency_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.system.router import router as system_router
 from app.modules.hospitals.router import router as hospitals_router
+from app.modules.digital_prescriptions.router import router as digital_prescriptions_router
+from app.modules.medicine_reminders.router import router as medicine_reminders_router
 
 
 logger = get_logger(__name__)
@@ -42,7 +44,7 @@ async def lifespan(app: FastAPI):
 
     # Ensure required data directories exist safely (Vercel is read-only except for /tmp)
     data_dir = "/tmp/data" if os.environ.get("VERCEL") else "./data"
-    for path_str in [f"{data_dir}/local_db", f"{data_dir}/vector_store", f"{data_dir}/models"]:
+    for path_str in [f"{data_dir}/local_db", f"{data_dir}/vector_store", f"{data_dir}/models", f"{data_dir}/uploads/prescriptions"]:
         try:
             pathlib.Path(path_str).mkdir(parents=True, exist_ok=True)
         except Exception as e:
@@ -127,7 +129,9 @@ app.include_router(rag_router,           prefix="/api/v1/rag",           tags=["
 app.include_router(auth_router,          prefix="/api/v1/auth",          tags=["Authentication & RBAC"])
 app.include_router(patients_router,      prefix="/api/v1/patients",      tags=["Patient Management"])
 app.include_router(sync_router,          prefix="/api/v1/sync",          tags=["Offline Synchronization Engine"])
-app.include_router(medicines_router,     prefix="/api/v1/medicines",     tags=["Medicines & Prescriptions"])
+app.include_router(medicines_router,             prefix="/api/v1/medicines",     tags=["Medicines & Prescriptions"])
+app.include_router(digital_prescriptions_router, prefix="/api/v1/prescriptions", tags=["Digital Prescription Management"])
+app.include_router(medicine_reminders_router,    prefix="/api/v1/reminders",     tags=["Medicine Reminder System"])
 app.include_router(hospitals_router,     prefix="/api/v1/hospitals",     tags=["Nearby Hospitals"])
 app.include_router(insurance_router,     prefix="/api/v1/insurance",     tags=["Insurance Claim Intelligence"])
 app.include_router(emergency_router,     prefix="/api/v1/emergency",     tags=["Emergency Triage System"])

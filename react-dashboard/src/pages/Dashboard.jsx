@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Users, Bell, Pill, Robot, Siren, MapPin,
   ArrowRight, TrendUp, CheckCircle, Warning,
-  ChartPieSlice, ShieldCheck
+  ChartPieSlice, ShieldCheck, FileText, Alarm, Clock, XCircle, Package,
 } from '@phosphor-icons/react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,6 +34,8 @@ function StatCard({ label, value, accent, icon: Icon, trend, trendLabel, loading
 }
 
 const QUICK_ACTIONS = [
+  { label: 'Digital Prescriptions', desc: 'Upload, view, and manage patient prescriptions', to: '/dashboard/prescriptions', icon: FileText, color: 'var(--accent-cyan)' },
+  { label: 'Medicine Reminders', desc: 'Track medication schedules, adherence & refills', to: '/dashboard/reminders', icon: Alarm, color: 'var(--success-green)' },
   { label: 'AI Health Assistant', desc: 'Ask medical questions, get health info', to: '/dashboard/assistant', icon: Robot, color: 'var(--accent-cyan)' },
   { label: 'Drug Interaction Check', desc: 'Check medicine safety and interactions', to: '/dashboard/medicines', icon: Pill, color: 'var(--accent-violet)' },
   { label: 'Find Nearby Hospitals', desc: 'Locate clinics and pharmacies near you', to: '/dashboard/nearby-hospitals', icon: MapPin, color: 'var(--success-green)' },
@@ -47,6 +49,23 @@ export default function Dashboard() {
 
   const [stats, setStats] = useState({ patients: null, notifications: null, systemOk: null });
   const [loadingStats, setLoadingStats] = useState(true);
+  const [upcomingReminders, setUpcomingReminders] = useState([]);
+  const [refillAlerts, setRefillAlerts] = useState([]);
+  const [loadingReminders, setLoadingReminders] = useState(true);
+  const [markingId, setMarkingId] = useState(null);
+
+  const loadReminderWidget = async () => {
+    try {
+      setLoadingReminders(true);
+      const res = await api.reminders.getDashboard();
+      setUpcomingReminders((res?.upcoming_reminders || []).slice(0, 4));
+      setRefillAlerts(res?.refill_reminders || []);
+    } catch {
+      // ignore if user session lacks token or backend unreachable
+    } finally {
+      setLoadingReminders(false);
+    }
+  };
 
   useEffect(() => {
     const loadStats = async () => {
@@ -67,7 +86,20 @@ export default function Dashboard() {
       }
     };
     loadStats();
+    loadReminderWidget();
   }, [isAdmin]);
+
+  const handleQuickDoseMark = async (entryId, status) => {
+    try {
+      setMarkingId(entryId);
+      await api.reminders.markStatus(entryId, status);
+      await loadReminderWidget();
+    } catch {
+      // handled gracefully
+    } finally {
+      setMarkingId(null);
+    }
+  };
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'GOOD MORNING' : hour < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
@@ -171,6 +203,91 @@ export default function Dashboard() {
           trendLabel={isAdmin ? 'Full access granted' : 'Standard protocols'}
           trend="neutral"
         />
+      </div>
+
+      {/* Upcoming Medication Reminders Widget */}
+      <div className="glass-panel" style={{ padding: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Alarm size={20} color="var(--accent-cyan)" weight="duotone" />
+            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--accent-cyan)', fontFamily: 'var(--font-heading)', letterSpacing: '1.5px', textTransform: 'uppercase' }}>
+              Upcoming Medication Reminders
+            </h3>
+            {refillAlerts.length > 0 && (
+              <span className="badge badge-danger">
+                <Package size={12} /> {refillAlerts.length} Refill Alert{refillAlerts.length > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+          <button className="btn-secondary btn-sm" onClick={() => navigate('/dashboard/reminders')}>
+            Manage Reminders <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {loadingReminders ? (
+          <div className="grid-2">
+            <div className="skeleton skeleton-card" style={{ height: '84px' }} />
+            <div className="skeleton skeleton-card" style={{ height: '84px' }} />
+          </div>
+        ) : upcomingReminders.length === 0 ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', padding: '14px 16px', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', border: '1px solid var(--panel-border)' }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              No upcoming medication doses scheduled yet. Add medicines and timings to receive reminders.
+            </span>
+            <button className="btn-primary btn-sm" onClick={() => navigate('/dashboard/reminders')}>
+              Configure Schedule
+            </button>
+          </div>
+        ) : (
+          <div className="grid-2">
+            {upcomingReminders.map(rem => (
+              <div
+                key={rem.id}
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: '8px',
+                  background: 'rgba(0,0,0,0.35)',
+                  border: '1px solid var(--panel-border)',
+                  borderLeft: `3px solid ${rem.due_state === 'overdue' ? 'var(--danger-red)' : rem.due_state === 'due_soon' ? 'var(--warning-yellow)' : 'var(--accent-cyan)'}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, color: '#fff', fontSize: '14px' }}>
+                    {rem.medicine_name} <span style={{ color: 'var(--accent-cyan)', fontWeight: 500 }}>({rem.dosage})</span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                    <Clock size={13} color="var(--accent-cyan)" />
+                    <span>{rem.scheduled_date} • {rem.scheduled_time}</span>
+                    {rem.patient_name && <span>• {rem.patient_name}</span>}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="btn-primary btn-sm"
+                    disabled={markingId === rem.id}
+                    onClick={() => handleQuickDoseMark(rem.id, 'taken')}
+                  >
+                    <CheckCircle size={13} /> Taken
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger btn-sm"
+                    disabled={markingId === rem.id}
+                    onClick={() => handleQuickDoseMark(rem.id, 'missed')}
+                  >
+                    <XCircle size={13} /> Missed
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Quick Actions */}

@@ -1,5 +1,38 @@
 const BASE_URL = '/api/v1';
 
+function getAuthHeaders() {
+  try {
+    const saved = localStorage.getItem('medintel_user');
+    if (!saved) return {};
+    const parsed = JSON.parse(saved);
+    if (parsed && parsed.access_token) {
+      return { Authorization: `Bearer ${parsed.access_token}` };
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return {};
+}
+
+function getTzOffset() {
+  return new Date().getTimezoneOffset();
+}
+
+async function parseErrorResponse(response, fallback = null) {
+  let errDetail = fallback || `${response.status} ${response.statusText}`;
+  try {
+    const errJson = await response.json();
+    if (errJson.detail) errDetail = errJson.detail;
+    if (errJson.error && errJson.error.message) errDetail = errJson.error.message;
+  } catch {
+    // ignore non-json body
+  }
+  const err = new Error(errDetail);
+  err.status = response.status;
+  err.isHttpError = true;
+  return err;
+}
+
 async function fetchAPI(endpoint, options = {}) {
   try {
     const isFullUrl = endpoint.startsWith('http') || endpoint.startsWith('/api/');
@@ -9,18 +42,13 @@ async function fetchAPI(endpoint, options = {}) {
       ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...getAuthHeaders(),
         ...options.headers,
       },
     });
 
     if (!response.ok) {
-      let errDetail = `${response.status} ${response.statusText}`;
-      try {
-        const errJson = await response.json();
-        if (errJson.detail) errDetail = errJson.detail;
-        if (errJson.error && errJson.error.message) errDetail = errJson.error.message;
-      } catch (_) {}
-      throw new Error(errDetail);
+      throw await parseErrorResponse(response);
     }
 
     return await response.json();
@@ -55,9 +83,7 @@ export const api = {
         body: formData,
       });
       if (!response.ok) {
-        let msg = 'Login failed';
-        try { const err = await response.json(); msg = err.detail || msg; } catch (_) {}
-        throw new Error(msg);
+        throw await parseErrorResponse(response, 'Login failed');
       }
       return await response.json();
     },
@@ -214,5 +240,99 @@ export const api = {
   system: {
     getHealth: async () => fetchAPI('/api/health'),
     getReady: async () => fetchAPI('/api/ready'),
+  },
+
+  // ── Digital Prescription Management ────────────────────────────────
+  prescriptions: {
+    upload: async (formData) => {
+      const response = await fetch(`${BASE_URL}/prescriptions/upload`, {
+        method: 'POST',
+        headers: { ...getAuthHeaders() },
+        body: formData,
+      });
+      if (!response.ok) {
+        throw await parseErrorResponse(response, 'Prescription upload failed');
+      }
+      return await response.json();
+    },
+    list: async (params = {}) => {
+      const queryStr = buildQueryString(params);
+      return fetchAPI(`/prescriptions${queryStr}`);
+    },
+    get: async (id) => fetchAPI(`/prescriptions/${id}`),
+    delete: async (id) => fetchAPI(`/prescriptions/${id}`, { method: 'DELETE' }),
+    fetchFileBlob: async (id, mode = 'view') => {
+      const endpoint = mode === 'download' ? 'download' : 'view';
+      const response = await fetch(`${BASE_URL}/prescriptions/${id}/${endpoint}`, {
+        method: 'GET',
+        headers: { ...getAuthHeaders() },
+      });
+      if (!response.ok) {
+        throw await parseErrorResponse(response, 'Unable to load prescription file');
+      }
+      const blob = await response.blob();
+      return {
+        blob,
+        mimeType: response.headers.get('content-type') || blob.type || 'application/octet-stream',
+      };
+    },
+  },
+
+  // ── Medicine Reminder System ───────────────────────────────────────
+  reminders: {
+    getDashboard: async (patientId = null) => {
+      const qs = buildQueryString({ patient_id: patientId, tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/dashboard${qs}`);
+    },
+    addMedicine: async (data) =>
+      fetchAPI('/reminders/medicines', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    listMedicines: async (params = {}) => {
+      const qs = buildQueryString({ ...params, tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/medicines${qs}`);
+    },
+    updateMedicine: async (id, data) => {
+      const qs = buildQueryString({ tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/medicines/${id}${qs}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    },
+    deleteMedicine: async (id) =>
+      fetchAPI(`/reminders/medicines/${id}`, { method: 'DELETE' }),
+    refillMedicine: async (id, data) =>
+      fetchAPI(`/reminders/medicines/${id}/refill`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    getUpcoming: async (params = {}) => {
+      const qs = buildQueryString({ ...params, tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/upcoming${qs}`);
+    },
+    markStatus: async (entryId, status, notes = null) => {
+      const qs = buildQueryString({ tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/history/${entryId}/status${qs}`, {
+        method: 'POST',
+        body: JSON.stringify({ status, notes }),
+      });
+    },
+    getHistory: async (params = {}) => {
+      const qs = buildQueryString({ ...params, tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/history${qs}`);
+    },
+    getRefills: async (status = 'open') => {
+      const qs = buildQueryString({ status });
+      return fetchAPI(`/reminders/refills${qs}`);
+    },
+    acknowledgeRefill: async (id) =>
+      fetchAPI(`/reminders/refills/${id}/acknowledge`, { method: 'POST' }),
+    dismissRefill: async (id) =>
+      fetchAPI(`/reminders/refills/${id}/dismiss`, { method: 'POST' }),
+    checkNotifications: async (windowMinutes = 90) => {
+      const qs = buildQueryString({ window_minutes: windowMinutes, tz_offset_minutes: getTzOffset() });
+      return fetchAPI(`/reminders/check-notifications${qs}`, { method: 'POST' });
+    },
   },
 };

@@ -13,6 +13,8 @@ import Analytics from './pages/Analytics';
 import Admin from './pages/Admin';
 import NearbyHospitals from './pages/NearbyHospitals';
 import Patients from './pages/Patients';
+import Prescriptions from './pages/Prescriptions';
+import MedicineReminders from './pages/MedicineReminders';
 import { AuthProvider } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
@@ -33,6 +35,8 @@ function App() {
               <Route path="assistant" element={<Assistant />} />
               <Route path="rag" element={<KnowledgeBase />} />
               <Route path="medicines" element={<Medicines />} />
+              <Route path="prescriptions" element={<Prescriptions />} />
+              <Route path="reminders" element={<MedicineReminders />} />
               <Route path="emergency" element={<Emergency />} />
               <Route path="insurance" element={<Insurance />} />
               <Route path="nearby-hospitals" element={<NearbyHospitals />} />

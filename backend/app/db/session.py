@@ -56,7 +56,22 @@ def init_db():
             "ALTER TABLE medicines ADD COLUMN indications TEXT;",
             "ALTER TABLE medicines ADD COLUMN side_effects TEXT;",
             "ALTER TABLE medicines ADD COLUMN warnings TEXT;",
-            "ALTER TABLE medicines ADD COLUMN interactions JSON;"
+            "ALTER TABLE medicines ADD COLUMN interactions JSON;",
+            "ALTER TABLE prescriptions ADD COLUMN user_id VARCHAR(36);",
+            "ALTER TABLE prescriptions ADD COLUMN patient_name VARCHAR(255);",
+            "ALTER TABLE prescriptions ADD COLUMN doctor_name VARCHAR(255);",
+            "ALTER TABLE prescriptions ADD COLUMN prescription_date DATE;",
+            "ALTER TABLE prescriptions ADD COLUMN upload_date DATETIME;",
+            "ALTER TABLE prescriptions ADD COLUMN original_filename VARCHAR(255);",
+            "ALTER TABLE prescriptions ADD COLUMN stored_filename VARCHAR(255);",
+            "ALTER TABLE prescriptions ADD COLUMN file_path VARCHAR(500);",
+            "ALTER TABLE prescriptions ADD COLUMN file_type VARCHAR(20);",
+            "ALTER TABLE prescriptions ADD COLUMN mime_type VARCHAR(100);",
+            "ALTER TABLE prescriptions ADD COLUMN file_size INTEGER;",
+            "ALTER TABLE prescriptions ADD COLUMN is_digital_upload BOOLEAN NOT NULL DEFAULT 0;",
+            "CREATE INDEX IF NOT EXISTS ix_prescriptions_user_id ON prescriptions (user_id);",
+            "CREATE INDEX IF NOT EXISTS ix_prescriptions_stored_filename ON prescriptions (stored_filename);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_schedule_date_time ON medication_history (schedule_id, scheduled_date, scheduled_time);",
         ]:
             try:
                 conn.execute(text(col_def))

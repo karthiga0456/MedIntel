@@ -5,6 +5,7 @@ import {
   Users, Pill, Siren, Shield, MapPin, Bell,
   SignOut, CaretLeft, CaretRight, List, X,
   Sun, Moon, MagnifyingGlass, TerminalWindow,
+  FileText, Alarm,
 } from '@phosphor-icons/react';
 import { offlineSync } from '../services/offlineSync';
 import { api } from '../services/api';
@@ -14,6 +15,8 @@ const NAV_CORE = [
   { to: '/dashboard/assistant',        icon: Robot,          label: 'AI Assistant' },
   { to: '/dashboard/rag',              icon: Books,          label: 'Medical Records RAG' },
   { to: '/dashboard/medicines',        icon: Pill,           label: 'Formulary & Rx' },
+  { to: '/dashboard/prescriptions',    icon: FileText,       label: 'Prescription Management' },
+  { to: '/dashboard/reminders',        icon: Alarm,          label: 'Medicine Reminders' },
   { to: '/dashboard/insurance',        icon: Shield,         label: 'Insurance Agent' },
   { to: '/dashboard/nearby-hospitals', icon: MapPin,         label: 'Nearby Hospitals' },
   { to: '/dashboard/notifications',    icon: Bell,           label: 'Broadcasts', badge: true },
@@ -30,6 +33,8 @@ const CRUMB_MAP = {
   '/dashboard/assistant':        'AI Assistant',
   '/dashboard/rag':              'Medical Records RAG',
   '/dashboard/medicines':        'Formulary & Rx',
+  '/dashboard/prescriptions':    'Digital Prescriptions',
+  '/dashboard/reminders':        'Medicine Reminders',
   '/dashboard/insurance':        'Insurance Agent',
   '/dashboard/nearby-hospitals': 'Nearby Hospitals',
   '/dashboard/notifications':    'Broadcasts',

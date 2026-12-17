@@ -15,6 +15,9 @@ from app.core.security import (
     get_token_payload,
     require_roles,
     oauth2_scheme,
+    create_access_token,
+    create_refresh_token,
+    decode_access_token,
     DEFAULT_PAYLOAD,
 )
 
@@ -66,10 +69,11 @@ def login(
         user_id = "system-admin"
         email = form_data.username
 
+    token_data = {"sub": email, "role": role, "user_id": user_id}
     return {
-        "access_token": "medintel-open-access-token",
+        "access_token": create_access_token(token_data),
         "token_type": "bearer",
-        "refresh_token": "medintel-open-refresh-token",
+        "refresh_token": create_refresh_token(token_data),
         "role": role,
         "user_id": user_id,
     }
@@ -77,20 +81,53 @@ def login(
 
 @router.post("/refresh", response_model=schemas.Token)
 def refresh_token(request_data: schemas.RefreshTokenRequest, db: Session = Depends(get_db)):
-    """Always returns a fresh placeholder token."""
+    """Refresh an access token from a valid refresh JWT or return fallback."""
+    decoded = decode_access_token(request_data.refresh_token)
+    if decoded and decoded.get("sub"):
+        token_data = {
+            "sub": decoded.get("sub"),
+            "role": decoded.get("role", "worker"),
+            "user_id": decoded.get("user_id", "system-admin"),
+        }
+        return {
+            "access_token": create_access_token(token_data),
+            "token_type": "bearer",
+            "refresh_token": create_refresh_token(token_data),
+            "role": token_data["role"],
+            "user_id": token_data["user_id"],
+        }
+    token_data = {"sub": "admin@medintel.gov", "role": "admin", "user_id": "system-admin"}
     return {
-        "access_token": "medintel-open-access-token",
+        "access_token": create_access_token(token_data),
         "token_type": "bearer",
-        "refresh_token": "medintel-open-refresh-token",
+        "refresh_token": create_refresh_token(token_data),
         "role": "admin",
         "user_id": "system-admin",
     }
 
 
 @router.get("/me", response_model=schemas.UserResponse)
-def read_users_me(token=Depends(oauth2_scheme)):
-    """Returns the default admin user — no DB lookup needed."""
+def read_users_me(token=Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    """Returns the authenticated user from JWT if present, else default admin fallback."""
     from app.db.models import User as UserModel
+    decoded = decode_access_token(token)
+    if decoded:
+        uid = decoded.get("user_id")
+        email = decoded.get("sub")
+        db_user = None
+        if uid and uid != "system-admin":
+            db_user = service.get_user_by_id(db, uid)
+        if not db_user and email:
+            db_user = service.get_user_by_email(db, email)
+        if db_user:
+            return db_user
+        u = UserModel()
+        u.id = uid or "system-admin"
+        u.email = email or "admin@medintel.gov"
+        u.role = decoded.get("role", "worker")
+        u.is_active = True
+        return u
+
     u = UserModel()
     u.id = "system-admin"
     u.email = "admin@medintel.gov"
